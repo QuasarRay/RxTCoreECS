@@ -45,7 +45,7 @@ for src in "${SOURCES[@]}"; do
   name="$(basename "$src" .v)"
   out="$OUT/json/$name.json"
   echo "== Extracting $src"
-  if "$EXTRACT" -- "$src" "$out" > "$OUT/logs/$name.extract.log" 2>&1; then
+  if ( cd "$ARTIFACT_DIR" && "$EXTRACT" -- "$src" "$out" ) > "$OUT/logs/$name.extract.log" 2>&1; then
     INPUTS+=("$out")
   else
     echo "BLOCKED: Rocq extraction failed for $src" >&2
