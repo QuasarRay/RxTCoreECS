@@ -1,0 +1,61 @@
+name: RxTCoreECS Rocq to Lean migration and semantic equivalence
+
+on:
+  push:
+    branches:
+      - automation/rocq-to-lean-verification
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  migrate-and-verify:
+    name: Import, translate, and prove correspondence
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - name: Checkout migration workbench
+        uses: actions/checkout@v4
+
+      - name: Fetch and authenticate published Rocq source and paper
+        run: python3 tools/download_upstream.py
+
+      - name: Snapshot upstream translator
+        run: |
+          mkdir -p vendor migration/logs
+          git clone --depth 1 https://github.com/scidonia/rocq2lean.git vendor/rocq2lean
+          git -C vendor/rocq2lean rev-parse HEAD > migration/rocq2lean.commit
+
+      - name: Install Nix to reproduce translator toolchain
+        uses: cachix/install-nix-action@v31
+
+      - name: Extract Rocq kernel terms and elaborate Lean output
+        run: nix develop --accept-flake-config ./vendor/rocq2lean --command bash "$PWD/tools/translate.sh"
+
+      - name: Require actual article PDF
+        run: |
+          if ! find upstream/paper -name '*.pdf' -type f -print -quit | grep -q .; then
+            echo "BLOCKED: No publisher PDF could be downloaded." >&2
+            exit 1
+          fi
+
+      - name: Re-import generated Lean and check ECS correspondence in lf-lean
+        run: bash tools/verify_equivalence.sh
+
+      - name: Save reproducible source, translation, and diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rxtcoreecs-migration-report
+          path: |
+            upstream/zenodo-record.json
+            upstream/provenance.json
+            upstream/paper/
+            upstream/source/
+            migration/
+          if-no-files-found: warn
+          retention-days: 30
