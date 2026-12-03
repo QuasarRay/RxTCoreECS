@@ -3,6 +3,7 @@
 import hashlib
 import json
 import pathlib
+import subprocess
 import shutil
 import sys
 import tarfile
@@ -60,6 +61,20 @@ def unpack(path: pathlib.Path) -> None:
                     dest.parent.mkdir(parents=True, exist_ok=True)
                     with archive.extractfile(member) as reader, dest.open("wb") as writer:
                         shutil.copyfileobj(reader, writer)
+    elif path.name.endswith(".7z"):
+        tool = shutil.which("7z") or shutil.which("7zz")
+        if not tool:
+            raise RuntimeError("7z extractor not installed")
+        listing = subprocess.run([tool, "l", "-slt", str(path)], check=True,
+                                 capture_output=True, text=True).stdout
+        in_files = False
+        for line in listing.splitlines():
+            if line.startswith("----------"):
+                in_files = True
+            elif in_files and line.startswith("Path = "):
+                safe_dest(SOURCE, line.removeprefix("Path = "))
+        subprocess.run([tool, "x", "-y", f"-o{SOURCE}", str(path)], check=True,
+                       capture_output=True, text=True)
     elif path.suffix == ".v":
         shutil.copy2(path, SOURCE / path.name)
 
@@ -93,7 +108,7 @@ def main() -> int:
                     raise ValueError(f"checksum mismatch for {name}: {alg}")
         destination.write_bytes(payload)
         provenance.append({"name": name, "url": link, "sha256": hashlib.sha256(payload).hexdigest()})
-        if name.endswith((".zip", ".tar", ".tar.gz", ".tgz", ".v")):
+        if name.endswith((".zip", ".tar", ".tar.gz", ".tgz", ".7z", ".v")):
             unpack(destination)
         if name.lower().endswith(".pdf") and payload.startswith(b"%PDF"):
             shutil.copy2(destination, PAPER / name)
