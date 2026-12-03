@@ -9,6 +9,10 @@ on:
       - main
   workflow_dispatch:
 
+concurrency:
+  group: rxtcoreecs-port-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
@@ -20,6 +24,9 @@ jobs:
     steps:
       - name: Checkout migration workbench
         uses: actions/checkout@v4
+        with:
+          ref: automation/rocq-to-lean-verification
+          fetch-depth: 1
 
       - name: Fetch and authenticate published Rocq source and paper
         run: python3 tools/download_upstream.py
