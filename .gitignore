@@ -1,0 +1,8 @@
+vendor/
+upstream/
+migration/
+*.vo
+*.vos
+*.vok
+*.glob
+.lake/
