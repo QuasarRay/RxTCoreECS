@@ -14,11 +14,29 @@ lake build rocq2lean
 EXTRACT="$TRANSLATOR/extractor/_build/default/bin/main.exe"
 TRANSLATE="$TRANSLATOR/.lake/build/bin/rocq2lean"
 
-mapfile -d '' SOURCES < <(find "$SOURCE" -name '*.v' -type f -print0 | sort -z)
-if [ "${#SOURCES[@]}" -eq 0 ]; then
-  echo "BLOCKED: No .v input" >&2
+# The official Makefile compiles full before deep, then the audit-only CheckAxioms.
+ARTIFACT_DIR="$SOURCE/artifact"
+if [ ! -f "$ARTIFACT_DIR/Makefile" ]; then
+  echo "BLOCKED: Official Rocq artifact Makefile was not found." >&2
   exit 2
 fi
+make -C "$ARTIFACT_DIR" check-no-holes
+if ! make -C "$ARTIFACT_DIR" all > "$OUT/logs/rocq-build.log" 2>&1; then
+  echo "BLOCKED: Original Rocq development failed to build." >&2
+  tail -n 60 "$OUT/logs/rocq-build.log" >&2
+  exit 2
+fi
+if ! make -C "$ARTIFACT_DIR" validate > "$OUT/logs/rocq-kernel.log" 2>&1; then
+  echo "BLOCKED: Rocq independent kernel check failed." >&2
+  tail -n 60 "$OUT/logs/rocq-kernel.log" >&2
+  exit 2
+fi
+
+# CheckAxioms contains only Print Assumptions; it is not part of the executable ECS model.
+SOURCES=("$ARTIFACT_DIR/RxTCoreECSfull.v" "$ARTIFACT_DIR/RxTCoreECSdeep.v")
+for source in "${SOURCES[@]}"; do
+  test -s "$source" || { echo "BLOCKED: Missing $source" >&2; exit 2; }
+done
 printf '%s\n' "${SOURCES[@]}" > "$OUT/sources.txt"
 
 INPUTS=()
