@@ -12,6 +12,7 @@ The migration workflow fails closed until an independently reviewed Rocq corresp
 - `equivalence/theories/Checker/*.v`: checker modules that reference every required proof obligation.
 - `equivalence/export_definitions.txt`: the ECS Lean declarations selected for export.
 - `equivalence/lean.out`: expected `lean4export` output **from the same current Lean translation**, not a benchmark fixture.
+- `equivalence/scores.json`: nonempty mapping of proof module names to completed obligations, with a matching `.v` file in both `Isomorphisms/` and `Checker/` for every entry.
 
 `tools/verify_equivalence.sh` uses the public lf-lean checking script with `--error-on-export-diff --no-use-reference-out`. A successful Lean build alone is never reported as semantic verification.
 

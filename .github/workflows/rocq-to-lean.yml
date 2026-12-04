@@ -87,6 +87,11 @@ jobs:
             if ($LASTEXITCODE -ne 0) { throw '7zip installation failed' }
           }
 
+      - name: Verify the lf-lean evidence preflight rejects incomplete certificates
+        run: |
+          bash ./tools/tests/verify-equivalence-preflight.sh
+          if ($LASTEXITCODE -ne 0) { throw 'Equivalence preflight tests failed' }
+
       - name: Fetch published source if not already checked out
         run: |
           if (-not (Test-Path -LiteralPath $env:ROCQ_SOURCE_DIRECTORY -PathType Container)) {

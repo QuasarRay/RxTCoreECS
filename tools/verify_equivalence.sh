@@ -17,7 +17,8 @@ for file in \
   "$CERT/theories/Original.v" \
   "$CERT/theories/Interface.v" \
   "$CERT/export_definitions.txt" \
-  "$CERT/lean.out"; do
+  "$CERT/lean.out" \
+  "$CERT/scores.json"; do
   if [ ! -s "$file" ]; then
     echo "BLOCKED: Missing ECS-specific lf-lean evidence: $file" >&2
     exit 3
@@ -32,6 +33,34 @@ if ! find "$CERT/theories/Checker" -name '*.v' -type f -print -quit | grep -q .;
   exit 4
 fi
 
+# The upstream verifier selects obligations from scores.json. Without it,
+# verification can silently skip all ECS-specific proof/checker modules.
+# Validate the set against actual checked source files before cloning lf-lean.
+python3 - "$CERT/scores.json" "$CERT/theories" <<'PY'
+import json
+import pathlib
+import re
+import sys
+
+manifest = pathlib.Path(sys.argv[1])
+theories = pathlib.Path(sys.argv[2])
+try:
+    scores = json.loads(manifest.read_text())
+    if not isinstance(scores, dict) or not scores:
+        raise ValueError("expected a nonempty object mapping obligation names to 1.0")
+    for name, score in scores.items():
+        if not isinstance(name, str) or re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", name) is None:
+            raise ValueError(f"invalid proof module name: {name!r}")
+        if type(score) not in (int, float) or score != 1:
+            raise ValueError(f"{name}: obligation must be marked 1.0 only after proof checking")
+        for family in ("Isomorphisms", "Checker"):
+            if not (theories / family / (name + ".v")).is_file():
+                raise ValueError(f"{name}: missing {family} proof/checker module")
+except (OSError, ValueError, json.JSONDecodeError) as error:
+    print(f"BLOCKED: Invalid ECS score manifest: {error}", file=sys.stderr)
+    sys.exit(5)
+PY
+
 if grep -R -nE '\bAdmitted\.|\badmit\b|Axiom proof_admitted' "$CERT/theories"; then
   echo "BLOCKED: Unproved assertions in ECS equivalence checker." >&2
   exit 5
@@ -45,6 +74,7 @@ mkdir -p "$RESULT/theories/Isomorphisms" "$RESULT/theories/Checker"
 cp "$TRANSLATION" "$RESULT/solution.lean"
 cp "$CERT/lean.out" "$RESULT/lean.out"
 cp "$CERT/export_definitions.txt" "$RESULT/export_definitions.txt"
+cp "$CERT/scores.json" "$RESULT/scores.json"
 cp "$CERT/theories/Isomorphisms/"*.v "$RESULT/theories/Isomorphisms/"
 cp "$CERT/theories/Checker/"*.v "$RESULT/theories/Checker/"
 mkdir -p "$WORKSPACE/migration/logs"
