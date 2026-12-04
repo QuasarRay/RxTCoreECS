@@ -323,6 +323,10 @@ partial def translate (scope : Array String) : Term → TrM String
           some "Rocq2Lean.Comparison.rec"
         else if block == "Corelib.Init.Specif.sumbool" && index == 0 then
           some "Rocq2Lean.Sumbool.rec"
+        else if block == "Corelib.Init.Datatypes.prod" && index == 0 then
+          -- A dependent match on a pair needs its explicit motive; emitting a
+          -- plain match loses the equation relating the scrutinee and branch.
+          some "Prod.rec"
         else none
       match recursor? with
       | some recName => do

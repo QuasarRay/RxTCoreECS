@@ -89,6 +89,7 @@ check_clean nat
 check_clean records
 check_clean unicode
 check_clean list-operations
+check_clean dependent-pair
 check_clean section
 check_clean primitive-record
 check_clean imports
