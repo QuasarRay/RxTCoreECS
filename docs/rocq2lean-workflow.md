@@ -34,3 +34,7 @@ declarations, proof holes, and unapproved axioms. The independent equivalence
 verification stage still requires ECS-specific correspondence certificates.
 The publisher's PDF currently returns HTTP 403, but it is not a logical
 prerequisite for reproducing the publicly published source artifact.
+
+## Imported dependency closure
+
+`tools/resolve-dependencies.ps1` repeatedly reads the translator's unresolved kernel globals and invokes the vendored extractor using `--dependency-roots`. It adds the **actual checked Rocq declarations**, not synthesized axioms or manually written equivalences. The process is capped at three rounds and 256 imported roots, saves its manifests and JSON under `migration/dependencies/`, and leaves nonzero unresolved counts visible to the strict Lean gate. Loaded Rocq dependencies are not, by themselves, proof of Rocq–Lean semantic correspondence.

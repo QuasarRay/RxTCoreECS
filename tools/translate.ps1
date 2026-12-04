@@ -93,16 +93,21 @@ foreach ($source in $SourcePaths) {
 }
 $SourcePaths | Set-Content -LiteralPath (Join-Path $Out 'sources.txt') -Encoding utf8
 
+# Resolve imported Rocq globals through the checked kernel environment, not
+# unchecked handwritten axioms. The resolver is bounded and retains every
+# unresolved name for Lean elaboration and the fail-closed coverage gate.
+$DependencyDir = Join-Path $Out 'dependencies'
+$Resolver = Join-Path $Workspace 'tools/resolve-dependencies.ps1'
+& $Resolver -ExtractorPath $Extractor -TranslatorPath $Rocq2Lean -SourcePath $SourcePaths[-1] -InputJsonPaths $Inputs -OutputDirectory $DependencyDir -MaxRounds 3 -MaxRootCount 256
+if (-not $?) { throw 'Kernel dependency resolution failed.' }
+
+$ResolvedLean = Join-Path $DependencyDir 'translate-final.lean'
+$TranslateLog = Join-Path $DependencyDir 'translate-final.log'
+if (-not (Test-Path -LiteralPath $ResolvedLean)) {
+    throw 'Dependency resolver exited without creating translated Lean.'
+}
 $LeanOutput = Join-Path $Out 'All.lean'
-$TranslateLog = Join-Path $LogDir 'translate.log'
-if ($Inputs.Count -eq 1) {
-    Invoke-Logged $Rocq2Lean @($Inputs[0], $LeanOutput) $Translator $TranslateLog
-} else {
-    Invoke-Logged $Rocq2Lean (@('--join', $LeanOutput) + $Inputs) $Translator $TranslateLog
-}
-if (-not (Test-Path -LiteralPath $LeanOutput)) {
-    throw 'Translator exited without creating All.lean.'
-}
+Copy-Item -LiteralPath $ResolvedLean -Destination $LeanOutput -Force
 
 # The compiler is the first correctness gate; increasing maxErrors exposes
 # independent translation failures rather than hiding all but the first 100.
