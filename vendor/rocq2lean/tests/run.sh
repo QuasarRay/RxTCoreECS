@@ -19,6 +19,37 @@ lake build rocq2lean
 
 status=0
 
+# A dependency is imported, not introduced in the current Rocq source file.
+# Regression for extracting the actual checked declaration rather than
+# inventing a Lean axiom or a manual mapping table entry.
+echo "== imported kernel dependency extraction"
+"$EXTRACT" -- tests/dependencies/nodup.v build/dependency-source.json
+printf 'Stdlib.Lists.List.NoDup#0\n' > build/dependency-roots.txt
+if ! "$EXTRACT" -- tests/dependencies/nodup.v build/dependency-nodup.json \
+  --dependency-roots build/dependency-roots.txt; then
+  echo "FAIL: cannot extract the imported NoDup inductive"
+  status=1
+else
+  if ! python3 - <<'PY'
+import json
+from pathlib import Path
+decls = json.loads(Path("build/dependency-nodup.json").read_text())["declarations"]
+assert len(decls) == 1, [x.get("name") for x in decls]
+assert decls[0]["kind"] == "inductive", decls[0]
+assert decls[0]["name"] == "Stdlib.Lists.List.NoDup", decls[0]
+PY
+  then
+    echo "FAIL: dependency extraction produced the wrong declaration set"
+    status=1
+  fi
+fi
+printf 'Missing.Library.DoesNotExist#0\n' > build/dependency-missing.txt
+if "$EXTRACT" -- tests/dependencies/nodup.v build/dependency-missing.json \
+  --dependency-roots build/dependency-missing.txt; then
+  echo "FAIL: missing imported dependency silently succeeded"
+  status=1
+fi
+
 for source in tests/cases/*.v; do
   name="$(basename "$source" .v)"
   echo "== $name"
