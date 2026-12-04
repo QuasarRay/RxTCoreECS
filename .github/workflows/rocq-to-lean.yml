@@ -108,6 +108,12 @@ jobs:
           nix develop --accept-flake-config $flake --command bash ./vendor/rocq2lean/tests/run.sh
           if ($LASTEXITCODE -ne 0) { throw 'Vendored rocq2lean regression suite failed' }
 
+      - name: Test transitive imported Rocq dependency closure
+        run: |
+          $flake = 'path:' + (Resolve-Path ./vendor/rocq2lean).Path
+          nix develop --accept-flake-config $flake --command pwsh -NoProfile -File ./tools/tests/dependency-closure.ps1
+          if ($LASTEXITCODE -ne 0) { throw 'Dependency-closure test failed' }
+
       - name: Extract and elaborate original Rocq development
         run: |
           $flake = 'path:' + (Resolve-Path ./vendor/rocq2lean).Path
