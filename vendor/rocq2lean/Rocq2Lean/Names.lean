@@ -38,9 +38,17 @@ def isKeyword (s : String) : Bool :=
 /-- One path component, reduced to the characters a Lean identifier may contain.
 No quoting: quoting applies to a whole identifier, and a component is about to
 be joined into a longer one (`«section»_twice` is not an identifier). -/
+def isUnicodeIdentChar (c : Char) : Bool :=
+  let n := c.toNat
+  -- Rocq and Lean both accept Greek/Cyrillic letters as identifier characters.
+  -- In particular, replacing Greek sigma with `_` silently corrupts ECS stores.
+  (0x0370 <= n && n <= 0x03FF) || (0x0400 <= n && n <= 0x052F) ||
+    (0x1F00 <= n && n <= 0x1FFF)
+
 def sanitizeComponent (s : String) : String :=
   let cleaned : String :=
-    String.ofList (s.toList.map fun c => if c.isAlphanum || c == '_' || c == '\'' then c else '_')
+    String.ofList (s.toList.map fun c =>
+      if c.isAlphanum || isUnicodeIdentChar c || c == '_' || c == '\'' then c else '_')
   if cleaned.isEmpty then "x" else cleaned
 
 /-- A single identifier: sanitised, then quoted if Lean would reject it. -/

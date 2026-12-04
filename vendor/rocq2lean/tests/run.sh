@@ -87,6 +87,7 @@ check_marker untranslatable
 check_marker coinductive
 check_clean nat
 check_clean records
+check_clean unicode
 check_clean section
 check_clean primitive-record
 check_clean imports
@@ -105,6 +106,7 @@ check_script nat
 check_script records
 check_script logic
 check_has logic 'rcases'
+check_has unicode 'σ :'
 check_has nat 'rw \['
 check_has basic 'induction'
 check_has nat 'intro n'
