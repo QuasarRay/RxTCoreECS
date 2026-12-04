@@ -90,6 +90,8 @@ check_clean records
 check_clean unicode
 check_clean list-operations
 check_clean dependent-pair
+check_clean list-membership
+check_clean nat-order
 check_clean section
 check_clean primitive-record
 check_clean imports
