@@ -131,6 +131,40 @@ def mul : Nat → Nat → Nat
   | 0, _ => 0
   | n + 1, m => add m (mul n m)
 
+/-! ## Rocq-shaped list operations
+
+The kernel terms carry explicit universe/type parameters and Rocq argument
+order. We preserve the structural recursion schemes rather than mapping to
+tail-recursive Lean library implementations with different definitional
+reduction. These mappings remain an explicit trusted boundary pending
+cross-system correspondence proofs. -/
+
+/-- Stdlib.Lists.List.fold_left (A B f xs initial). -/
+def fold_left (A : Type u) (B : Type v) (f : A → B → A) : List B → A → A
+  | [], initial => initial
+  | x :: xs, initial => fold_left A B f xs (f initial x)
+
+/-- Stdlib.Lists.List.fold_right (A B f initial xs). -/
+def fold_right (A : Type u) (B : Type v) (f : B → A → A) (initial : A) :
+    List B → A
+  | [] => initial
+  | x :: xs => f x (fold_right A B f initial xs)
+
+/-- Corelib.Lists.ListDef.map (A B f xs). -/
+def list_map (A : Type u) (B : Type v) (f : A → B) : List A → List B
+  | [] => []
+  | x :: xs => f x :: list_map A B f xs
+
+/-- Stdlib.Lists.List.rev (A xs), recursive rather than tail-recursive. -/
+def rev (A : Type u) : List A → List A
+  | [] => []
+  | x :: xs => rev A xs ++ [x]
+
+/-- Stdlib.Lists.List.concat (A xss). -/
+def concat (A : Type u) : List (List A) → List A
+  | [] => []
+  | xs :: xss => xs ++ concat A xss
+
 /-! ## Eliminators
 
 Proof terms produced by `induction` name these constants, so they must exist even
