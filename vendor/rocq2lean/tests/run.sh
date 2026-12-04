@@ -90,6 +90,7 @@ check_clean records
 check_clean unicode
 check_clean list-operations
 check_clean dependent-pair
+check_clean pair-equality-decision
 check_clean list-membership
 check_clean nat-order
 check_clean section
