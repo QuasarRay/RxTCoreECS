@@ -318,8 +318,11 @@ partial def translate (scope : Array String) : Term → TrM String
       -- branches as its arguments, so it can carry a dependent motive that a
       -- `match` would have to infer. `comparison` and `sumbool` are the two
       -- this compatibility layer needs.
+      let isEqualityCase := block == "Corelib.Init.Logic.eq" && index == 0
       let recursor? : Option String :=
-        if block == "Corelib.Init.Datatypes.comparison" && index == 0 then
+        if isEqualityCase then
+          some "Eq.rec"
+        else if block == "Corelib.Init.Datatypes.comparison" && index == 0 then
           some "Rocq2Lean.Comparison.rec"
         else if block == "Corelib.Init.Specif.sumbool" && index == 0 then
           some "Rocq2Lean.Sumbool.rec"
@@ -349,6 +352,12 @@ partial def translate (scope : Array String) : Term → TrM String
             let body := if body.contains '|' then s!"({body})" else body
             let fn := names.foldr (fun n acc => s!"fun {n} => {acc}") body
             pieces := pieces.push (arg fn)
+          -- Equality is indexed: Lean's Eq.rec has an additional implicit
+          -- right-hand endpoint after the reflexivity branch. The kernel
+          -- scrutinee determines it; emit a placeholder instead of dropping
+          -- the dependent return predicate into an untyped `match`.
+          if isEqualityCase then
+            pieces := pieces.push "_"
           pieces := pieces.push (arg (← translate scope scrutinee))
           return s!"@{recName} " ++ String.intercalate " " pieces.toList
       | none => do
