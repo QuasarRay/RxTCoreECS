@@ -54,7 +54,7 @@ let proof_start_form (cmd : Vernacexpr.vernac_control) =
 let constant_name c = Constant.to_string c
 let mind_name m = MutInd.to_string m
 
-let process ~path ?(include_proofs = true) (state : Vernac.State.t) : Jsonw.t =
+let process ~path ?(include_proofs = true) ?dependency_roots (state : Vernac.State.t) : Jsonw.t =
   let text = read_file path in
   let parsable =
     Procq.Parsable.make
@@ -201,9 +201,69 @@ let process ~path ?(include_proofs = true) (state : Vernac.State.t) : Jsonw.t =
               ("why", Jsonw.Str why) ])
       recorded_final
   in
+  (* Optional dependency extraction is driven by *kernel global names*, not
+     source text or guessed mappings. Every requested name must be in the
+     environment after Rocq has checked the source file. Do not silently drop
+     missing dependencies or replace them with axioms. The manifest accepts
+     references from rocq2lean's unresolved report, e.g.
+       Stdlib.Lists.List.NoDup#0
+       Stdlib.Sorting.Permutation.Permutation#0.2
+     An entire mutually inductive block is exported once for any index. *)
+  let source, declarations =
+    match dependency_roots with
+    | None -> (path, declarations)
+    | Some manifest ->
+        let local = Hashtbl.create 128 in
+        List.iter (fun r ->
+          let name =
+            match r.reference with
+            | Constant c -> constant_name c
+            | Mind m -> mind_name m
+          in
+          Hashtbl.replace local name ()) recorded_final;
+        let imported_constants = Hashtbl.create 4096 in
+        let imported_minds = Hashtbl.create 512 in
+        Environ.fold_constants (fun c _ () ->
+          Hashtbl.replace imported_constants (constant_name c) c) (Global.env ()) ();
+        Environ.fold_inductives (fun m _ () ->
+          Hashtbl.replace imported_minds (mind_name m) m) (Global.env ()) ();
+        let roots =
+          read_file manifest |> String.split_on_char '\n'
+          |> List.map String.trim
+          |> List.filter (fun s -> s <> "" && s.[0] <> '#')
+        in
+        let seen = Hashtbl.create 128 in
+        let exported =
+          List.filter_map (fun raw ->
+            let name =
+              match String.index_opt raw '#' with
+              | None -> raw
+              | Some n -> String.sub raw 0 n
+            in
+            if name = "" then failwith ("empty dependency root: " ^ raw);
+            if Hashtbl.mem seen name then None
+            else begin
+              Hashtbl.add seen name ();
+              if Hashtbl.mem local name then
+                failwith ("requested dependency was declared in the input file: " ^ name);
+              match (Hashtbl.find_opt imported_constants name,
+                     Hashtbl.find_opt imported_minds name) with
+              | Some c, None ->
+                  Some (Readback.constant_json ~loc:None ~form:"definition"
+                          ~include_proof:include_proofs c)
+              | None, Some m ->
+                  Some (Readback.inductive_json ~loc:None m)
+              | None, None ->
+                  failwith ("requested dependency is not loaded in Rocq: " ^ raw)
+              | Some _, Some _ ->
+                  failwith ("ambiguous kernel global name: " ^ name)
+            end) roots
+        in
+        (path ^ " (imported kernel declarations)", exported)
+  in
   Jsonw.Obj
     [ ("schema", Jsonw.Int 1);
-      ("source", Jsonw.Str path);
+      ("source", Jsonw.Str source);
       ("rocqVersion", Jsonw.Str Coq_config.version);
       ("droppedModuleLocals", Jsonw.Int dropped_module_locals);
       ("declarations", Jsonw.List declarations) ]

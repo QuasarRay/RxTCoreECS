@@ -17,7 +17,7 @@ let parse_extra (opts : Coqargs.t) (args : string list) =
 let specific_usage =
   Boot.Usage.
     { executable_name = "rocq2lean-extract";
-      extra_args = " -- <input.v> <output.json>";
+      extra_args = " -- <input.v> <output.json> [--dependency-roots <manifest>]";
       extra_options = "" }
 
 (* The document's logical name is what makes a file's constants refer to
@@ -46,11 +46,19 @@ let init_extra ((ours, stm_opts) : string list * Stm.AsyncOpts.stm_opt)
 
 let run ((ours, _) : string list * Stm.AsyncOpts.stm_opt) ~opts:_ state =
   match ours with
-  | input :: output :: rest
-    when (rest = [] || rest = [ "--no-proof-bodies" ]) -> (
-      let include_proofs = rest = [] in
+  | input :: output :: rest -> (
+      let include_proofs, dependency_roots =
+        match rest with
+        | [] -> (true, None)
+        | [ "--no-proof-bodies" ] -> (false, None)
+        | [ "--dependency-roots"; manifest ] -> (true, Some manifest)
+        | _ ->
+            prerr_endline
+              "usage: rocq2lean-extract [rocq flags] -- <input.v> <output.json> [--dependency-roots <manifest>]";
+            exit 2
+      in
       try
-        let json = Driver.process ~path:input ~include_proofs state in
+        let json = Driver.process ~path:input ~include_proofs ?dependency_roots state in
         let channel = open_out_bin output in
         Fun.protect
           ~finally:(fun () -> close_out_noerr channel)
