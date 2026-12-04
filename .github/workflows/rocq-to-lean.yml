@@ -1,0 +1,141 @@
+name: RxTCoreECS Rocq to Lean migration and semantic equivalence
+
+on:
+  workflow_call:
+    inputs:
+      source_directory:
+        type: string
+        required: false
+        default: upstream/source/artifact
+      source_files:
+        type: string
+        required: false
+        default: 'RxTCoreECSfull.v;RxTCoreECSdeep.v'
+      git_object_format:
+        type: string
+        required: false
+        default: sha256
+      verify_equivalence:
+        type: boolean
+        required: false
+        default: true
+  workflow_dispatch:
+    inputs:
+      source_directory:
+        type: string
+        required: false
+        default: upstream/source/artifact
+      source_files:
+        type: string
+        required: false
+        default: 'RxTCoreECSfull.v;RxTCoreECSdeep.v'
+      git_object_format:
+        type: choice
+        options: [sha256, sha1]
+        default: sha256
+      verify_equivalence:
+        type: boolean
+        default: true
+  push:
+    branches:
+      - automation/rocq-to-lean-verification
+  pull_request:
+    branches:
+      - main
+
+concurrency:
+  group: rxtcoreecs-port-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  translate:
+    name: Import, translate, and prove correspondence
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      ROCQ_SOURCE_DIRECTORY: ${{ inputs.source_directory || 'upstream/source/artifact' }}
+      ROCQ_SOURCE_FILES: ${{ inputs.source_files || 'RxTCoreECSfull.v;RxTCoreECSdeep.v' }}
+      ROCQ_GIT_OBJECT_FORMAT: ${{ inputs.git_object_format || 'sha256' }}
+    steps:
+      - name: Checkout repository with its Git object format
+        run: |
+          git init --object-format=$env:ROCQ_GIT_OBJECT_FORMAT .
+          if ($LASTEXITCODE -ne 0) { throw 'git init failed' }
+          git remote add origin "https://github.com/$env:GITHUB_REPOSITORY.git"
+          if ($LASTEXITCODE -ne 0) { throw 'git remote failed' }
+          git fetch --depth 1 origin $env:GITHUB_REF
+          if ($LASTEXITCODE -ne 0) { throw "git fetch failed for $env:GITHUB_REF" }
+          git checkout --detach FETCH_HEAD
+          if ($LASTEXITCODE -ne 0) { throw 'git checkout failed' }
+          if (-not (Test-Path 'vendor/rocq2lean/flake.lock')) {
+            throw 'Pinned vendored translator missing'
+          }
+
+      - name: Install 7z support for official source archive
+        run: |
+          if (-not (Get-Command 7z -ErrorAction SilentlyContinue) -and
+              -not (Get-Command 7zz -ErrorAction SilentlyContinue)) {
+            sudo apt-get update -qq
+            if ($LASTEXITCODE -ne 0) { throw 'apt update failed' }
+            sudo apt-get install -y --no-install-recommends 7zip
+            if ($LASTEXITCODE -ne 0) { throw '7zip installation failed' }
+          }
+
+      - name: Verify the lf-lean evidence preflight rejects incomplete certificates
+        run: |
+          bash ./tools/tests/verify-equivalence-preflight.sh
+          if ($LASTEXITCODE -ne 0) { throw 'Equivalence preflight tests failed' }
+
+      - name: Fetch published source if not already checked out
+        run: |
+          if (-not (Test-Path -LiteralPath $env:ROCQ_SOURCE_DIRECTORY -PathType Container)) {
+            python3 tools/download_upstream.py
+            if ($LASTEXITCODE -ne 0) { throw 'Published source download failed' }
+          }
+
+      - name: Install Nix for pinned Rocq and Lean toolchains
+        uses: cachix/install-nix-action@v31
+
+      - name: Test vendored translator, including Unicode identifiers
+        run: |
+          $flake = 'path:' + (Resolve-Path ./vendor/rocq2lean).Path
+          nix develop --accept-flake-config $flake --command bash ./vendor/rocq2lean/tests/run.sh
+          if ($LASTEXITCODE -ne 0) { throw 'Vendored rocq2lean regression suite failed' }
+
+      - name: Test transitive imported Rocq dependency closure
+        run: |
+          $flake = 'path:' + (Resolve-Path ./vendor/rocq2lean).Path
+          nix develop --accept-flake-config $flake --command pwsh -NoProfile -File ./tools/tests/dependency-closure.ps1
+          if ($LASTEXITCODE -ne 0) { throw 'Dependency-closure test failed' }
+
+      - name: Extract and elaborate original Rocq development
+        run: |
+          $flake = 'path:' + (Resolve-Path ./vendor/rocq2lean).Path
+          nix develop --accept-flake-config $flake --command pwsh -NoProfile -File ./tools/translate.ps1 -SourceDirectory $env:ROCQ_SOURCE_DIRECTORY -SourceFiles $env:ROCQ_SOURCE_FILES
+          if ($LASTEXITCODE -ne 0) { throw 'Rocq to Lean migration failed' }
+
+      - name: Verify ECS-specific cross-system correspondence in lf-lean
+        if: ${{ (github.event_name != 'workflow_call' && github.event_name != 'workflow_dispatch') || inputs.verify_equivalence }}
+        run: |
+          bash ./tools/verify_equivalence.sh
+          if ($LASTEXITCODE -ne 0) { throw 'ECS correspondence verification failed' }
+
+      - name: Save reproducible source, translation, and diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rxtcoreecs-migration-report
+          path: |
+            upstream/zenodo-record.json
+            upstream/provenance.json
+            upstream/paper/
+            upstream/source/
+            migration/
+          if-no-files-found: warn
+          retention-days: 30
