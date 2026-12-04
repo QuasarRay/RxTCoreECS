@@ -7,6 +7,7 @@ import subprocess
 import shutil
 import sys
 import tarfile
+import time
 import urllib.error
 import urllib.request
 import zipfile
@@ -26,8 +27,20 @@ def get(url: str) -> bytes:
         "User-Agent": "RxTCoreECS migration reproducibility workflow",
         "Accept": "*/*",
     })
-    with urllib.request.urlopen(req, timeout=90) as response:
-        return response.read()
+    for attempt in range(4):
+        try:
+            with urllib.request.urlopen(req, timeout=90) as response:
+                return response.read()
+        except urllib.error.HTTPError as error:
+            if error.code not in (429, 500, 502, 503, 504) or attempt == 3:
+                raise
+            print(f"RETRY: HTTP {error.code} from {url} ({attempt + 1}/4)", file=sys.stderr)
+        except urllib.error.URLError as error:
+            if attempt == 3:
+                raise
+            print(f"RETRY: network error from {url}: {error} ({attempt + 1}/4)", file=sys.stderr)
+        time.sleep(2 ** attempt)
+    raise RuntimeError("download retries exhausted")
 
 def safe_dest(root: pathlib.Path, name: str) -> pathlib.Path:
     rel = pathlib.PurePosixPath(name.replace("\\", "/"))
@@ -98,7 +111,10 @@ def main() -> int:
         if not name or not link:
             continue
         destination = RAW / name
-        payload = get(link)
+        try:
+            payload = get(link)
+        except urllib.error.URLError as error:
+            raise RuntimeError(f"failed to retrieve published file {name}: {error}") from error
         checksum = item.get("checksum", "")
         if checksum:
             alg, sep, expected = checksum.partition(":")
