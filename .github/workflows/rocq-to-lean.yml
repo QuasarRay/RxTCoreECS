@@ -99,12 +99,14 @@ jobs:
 
       - name: Test vendored translator, including Unicode identifiers
         run: |
-          nix develop --accept-flake-config ./vendor/rocq2lean --command bash ./vendor/rocq2lean/tests/run.sh
+          $flake = 'path:' + (Resolve-Path ./vendor/rocq2lean).Path
+          nix develop --accept-flake-config $flake --command bash ./vendor/rocq2lean/tests/run.sh
           if ($LASTEXITCODE -ne 0) { throw 'Vendored rocq2lean regression suite failed' }
 
       - name: Extract and elaborate original Rocq development
         run: |
-          nix develop --accept-flake-config ./vendor/rocq2lean --command pwsh -NoProfile -File ./tools/translate.ps1 -SourceDirectory $env:ROCQ_SOURCE_DIRECTORY -SourceFiles $env:ROCQ_SOURCE_FILES
+          $flake = 'path:' + (Resolve-Path ./vendor/rocq2lean).Path
+          nix develop --accept-flake-config $flake --command pwsh -NoProfile -File ./tools/translate.ps1 -SourceDirectory $env:ROCQ_SOURCE_DIRECTORY -SourceFiles $env:ROCQ_SOURCE_FILES
           if ($LASTEXITCODE -ne 0) { throw 'Rocq to Lean migration failed' }
 
       - name: Verify ECS-specific cross-system correspondence in lf-lean

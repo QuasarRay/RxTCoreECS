@@ -4,7 +4,7 @@
 set -euo pipefail
 
 if [ -z "${ROCQ2LEAN_DEV_SHELL:-}" ]; then
-  exec nix develop -c "$0" "$@"
+  exec nix develop --accept-flake-config "path:$(cd "$(dirname "$0")/.." && pwd)" --command "$0" "$@"
 fi
 
 cd "$(dirname "$0")/.."

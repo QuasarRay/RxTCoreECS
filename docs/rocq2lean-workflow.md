@@ -25,7 +25,8 @@ in `source_directory`, or customize source acquisition. Choose `git_object_forma
 ## Run locally (PowerShell 7)
 
 ```powershell
-nix develop --accept-flake-config ./vendor/rocq2lean --command pwsh -NoProfile -File ./tools/translate.ps1 -SourceDirectory upstream/source/artifact -SourceFiles 'RxTCoreECSfull.v;RxTCoreECSdeep.v'
+$flake = 'path:' + (Resolve-Path ./vendor/rocq2lean).Path
+nix develop --accept-flake-config $flake --command pwsh -NoProfile -File ./tools/translate.ps1 -SourceDirectory upstream/source/artifact -SourceFiles 'RxTCoreECSfull.v;RxTCoreECSdeep.v'
 ```
 
 The driver is strict by default and rejects unknown references, omitted
