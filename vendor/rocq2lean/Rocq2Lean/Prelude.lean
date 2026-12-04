@@ -165,6 +165,16 @@ def concat (A : Type u) : List (List A) → List A
   | [] => []
   | xs :: xss => xs ++ concat A xss
 
+/-! ## Rocq List.In definition
+
+Rocq defines `In` by recursion rather than as an inductive relation.
+In Lean, `List.Mem` uses a different representation; mapping it directly
+would invalidate the definitional reduction of imported proof terms. -/
+
+def listIn (A : Type u) (x : A) : List A → Prop
+  | [] => False
+  | y :: ys => y = x ∨ listIn A x ys
+
 /-! ## Eliminators
 
 Proof terms produced by `induction` name these constants, so they must exist even
